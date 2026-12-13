@@ -3,10 +3,14 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "shx rm -rf dist && shx mkdir dist && shx cp *.html *.css *.js *.webmanifest _routes.json dist/ && shx cp -r data public dist/ && npx javascript-obfuscator ./dist --output ./dist --compact true --string-array true --self-defending true --exclude node_modules"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": ""
+  "description": "",
+  "devDependencies": {
+    "javascript-obfuscator": "^5.4.3",
+    "shx": "^0.4.0"
+  }
 }
