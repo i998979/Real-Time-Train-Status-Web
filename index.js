@@ -297,19 +297,17 @@ async function fetchRoctec(station) {
         if (rtController) rtController.abort();
         rtController = new AbortController();
 
-        const response = await fetch(`${apiUrl}station=${station}`, {signal: rtController.signal});
-        if (response.ok) {
-            const data = await response.json();
+        const stationLines = Object.keys(lines).filter(line =>
+            lines[line].stations.split(" ").includes(station.toLowerCase()));
 
-            const lineData = {};
-            await Promise.all(Object.keys(data.line).map(async line => {
-                const res = await fetch(`${apiUrl}station=${line}`, {signal: rtController.signal});
-                if (res.ok)
-                    lineData[line] = await res.json();
-            }));
+        const lineData = {};
+        await Promise.all(stationLines.map(async line => {
+            const res = await fetch(`${apiUrl}station=${line.toUpperCase()}`, {signal: rtController.signal});
+            if (res.ok)
+                lineData[line.toUpperCase()] = await res.json();
+        }));
 
-            await updateStationData(station, data, "Roctec", lineData);
-        }
+        await updateStationData(station, lineData, "Roctec");
     } catch (e) {
         if (e.name !== "AbortError") console.error("Error fetching station data:", e);
     } finally {
@@ -379,20 +377,22 @@ async function fetchHKOData() {
 
 let roctecTrainData = [], ntTrainData = [], roctecLastUpdate, ntLastUpdate, stationMarkers = {};
 
-async function updateStationData(station, data, type, lineData = {}) {
+async function updateStationData(station, data, type) {
     if (type === "Roctec") {
         roctecTrainData = [];
-        roctecLastUpdate = data.gen_time;
-        for (const line in data.line) {
+        roctecLastUpdate = Object.values(data)[0]?.gen_time;
+        for (const line in data) {
             if (!lines[line.toLowerCase()]) continue;
 
-            for (const plat in data.line[line]) {
-                for (const train in data.line[line][plat]) {
-                    const trip = data.line[line][plat][train];
+            const stationData = data[line].line?.[station];
+            if (!stationData) continue;
 
-                    const fullTrip = lineData[line].line[station][plat].find(t => t.td === trip.td);
-                    const upCarNum = fullTrip?.up_car_num || "";
-                    const dnCarNum = fullTrip?.dn_car_num || "";
+            for (const plat in stationData) {
+                for (const train in stationData[plat]) {
+                    const trip = stationData[plat][train];
+
+                    const upCarNum = trip.up_car_num || "";
+                    const dnCarNum = trip.dn_car_num || "";
 
                     let train0 = "-";
                     if (upCarNum || dnCarNum) {
