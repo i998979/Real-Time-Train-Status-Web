@@ -299,7 +299,16 @@ async function fetchRoctec(station) {
 
         const response = await fetch(`${apiUrl}station=${station}`, {signal: rtController.signal});
         if (response.ok) {
-            await updateStationData(station, await response.json(), "Roctec");
+            const data = await response.json();
+
+            const lineData = {};
+            await Promise.all(Object.keys(data.line).map(async line => {
+                const res = await fetch(`${apiUrl}station=${line}`, {signal: rtController.signal});
+                if (res.ok)
+                    lineData[line] = await res.json();
+            }));
+
+            await updateStationData(station, data, "Roctec", lineData);
         }
     } catch (e) {
         if (e.name !== "AbortError") console.error("Error fetching station data:", e);
@@ -370,7 +379,7 @@ async function fetchHKOData() {
 
 let roctecTrainData = [], ntTrainData = [], roctecLastUpdate, ntLastUpdate, stationMarkers = {};
 
-async function updateStationData(station, data, type) {
+async function updateStationData(station, data, type, lineData = {}) {
     if (type === "Roctec") {
         roctecTrainData = [];
         roctecLastUpdate = data.gen_time;
@@ -381,8 +390,14 @@ async function updateStationData(station, data, type) {
                 for (const train in data.line[line][plat]) {
                     const trip = data.line[line][plat][train];
 
+                    const fullTrip = lineData[line].line[station][plat].find(t => t.td === trip.td);
+                    const upCarNum = fullTrip?.up_car_num || "";
+                    const dnCarNum = fullTrip?.dn_car_num || "";
+
                     let train0 = "-";
-                    if (line === "EAL" || line === "NSL") {
+                    if (upCarNum || dnCarNum) {
+                        train0 = [upCarNum, dnCarNum].filter(Boolean).join("-");
+                    } else if (line === "EAL" || line === "NSL") {
                         train0 = ealData?.find(t => t.td === trip.td)?.trainId || "-";
                     } else {
                         const td = (trip.td || "").trim();
