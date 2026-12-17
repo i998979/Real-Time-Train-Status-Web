@@ -400,9 +400,9 @@ async function updateStationData(station, data, type, lineData = {}) {
                     let train0 = "-";
                     if (upCarNum || dnCarNum) {
                         if (line === "EAL" || line === "NSL")
-                            train0 = [dnCarNum, upCarNum].filter(Boolean).join("-");
+                            train0 = [dnCarNum, upCarNum].join("-");
                         else
-                            train0 = [upCarNum, dnCarNum].filter(Boolean).join("-");
+                            train0 = [upCarNum, dnCarNum].join("-");
                     } else if (line === "EAL" || line === "NSL") {
                         train0 = ealData?.find(t => t.td === trip.td)?.trainId || "-";
                     } else {
