@@ -31,8 +31,7 @@ let apiUrl;
 
 // On page load
 window.addEventListener("DOMContentLoaded", async () => {
-    const urlParams = new URLSearchParams(window.location.search);
-
+    new URLSearchParams(window.location.search);
     const [locRes, lineRes, stRes, nameRes] = await Promise.all([
         fetch('./data/location.json').then(r => r.json()),
         fetch('./data/line.json').then(r => r.json()),
@@ -712,8 +711,7 @@ function getKTLStationDistance(curr, next, distanceFromCurrentStation) {
     const upDist = [2087, 1089, 930, 867, 1143, 1443, 949, 809, 938, 990, 1266, 797, 585, 766, 804, 830];
     const dnDist = [0, ...upDist];
     const isUp = convertKTLStationOrder(curr) < convertKTLStationOrder(next);
-    const stationList = lines.ktl.stations.toUpperCase().split(" ");
-
+    lines.ktl.stations.toUpperCase().split(" ");
     return (curr === -1 || next === -1) ? 0 : Math.max((isUp ? upDist[curr] : dnDist[curr]) - distanceFromCurrentStation, 0);
 }
 
@@ -978,7 +976,6 @@ async function updateTMLTrainLocations(data) {
                 currentStationCode: csc,
                 nextStationCode: nsc,
                 destinationStationCode: dsc,
-                isInService,
                 receivedTime,
                 train_type
             } = train;
