@@ -361,13 +361,13 @@ async function fetchHKOData() {
             const rData = await rhrreadResp.json();
             const wData = await warnsumResp.json();
 
-            weatherIcons = rData.icon.map(n => `pic${n}.png`);
+            weatherIcons = rData.icon.map(n => `${n}.png`);
             const tempEntry = rData.temperature.data.find(e => e.place === "Hong Kong Observatory");
             temperature = tempEntry ? tempEntry.value : null;
 
             for (const key in wData) {
                 if (wData[key].actionCode?.toUpperCase() !== "CANCEL") {
-                    weatherIcons.push(`${wData[key].code.toLowerCase()}.png`);
+                    weatherIcons.push(`${wData[key].code}.png`);
                 }
             }
         }
@@ -416,7 +416,7 @@ async function updateStationData(station, data, type, lineData = {}) {
                             if (Date.now() / 1000 - t.updatedTime > (line === "TCL" ? 600 : 300)) return false;
                             return ttd === td || ttd.endsWith(td) || (tNum === tdNum && !isNaN(tNum));
                         });
-                        train0 = match ? (line === "TKL" ? match.trainId : match.trainConsist) : "-";
+                        train0 = match ? (line === "TKL" || line === "TWL" ? match.trainId : match.trainConsist) : "-";
                     }
                     roctecTrainData.push({
                         line,
