@@ -688,6 +688,14 @@ function convertTMLStationOrder(code) {
     return stationMap[code] ?? 0;
 }
 
+function convertKTLStationOrder(code) {
+    const stationMap = {
+        WHA: 1, HOM: 2, YMT: 3, MOK: 4, PRE: 5, SKM: 6, KOT: 7, LOF: 8, WTS: 9, DIH: 10,
+        CHH: 11, KOB: 12, NTK: 13, KWT: 14, LAT: 15, YAT: 16, TIK: 17
+    };
+    return stationMap[code] ?? 0;
+}
+
 function getTMLStationDistance(curr, next, distanceFromCurrentStation) {
     const upDist = [1300, 1080, 1110, 2870, 750, 1140, 960, 800, 1290, 4460, 1260, 1010, 1140, 1040, 780, 1130, 1710, 2770, 2410, 4390, 8930, 3540, 1040, 2340, 4950, 2100];
     const dnDist = [0, ...upDist];
@@ -698,6 +706,15 @@ function getTMLStationDistance(curr, next, distanceFromCurrentStation) {
     const nextIndex = stationList.findIndex(s => s.toUpperCase() === tmlStationMap[next]);
 
     return (currIndex === -1 || nextIndex === -1) ? 0 : Math.max((isUp ? upDist[currIndex] : dnDist[currIndex]) - distanceFromCurrentStation, 0);
+}
+
+function getKTLStationDistance(curr, next, distanceFromCurrentStation) {
+    const upDist = [2087, 1089, 930, 867, 1143, 1443, 949, 809, 938, 990, 1266, 797, 585, 766, 804, 830];
+    const dnDist = [0, ...upDist];
+    const isUp = convertKTLStationOrder(curr) < convertKTLStationOrder(next);
+    const stationList = lines.ktl.stations.toUpperCase().split(" ");
+
+    return (curr === -1 || next === -1) ? 0 : Math.max((isUp ? upDist[curr] : dnDist[curr]) - distanceFromCurrentStation, 0);
 }
 
 function isPassengerTrain(td) {
@@ -764,14 +781,25 @@ function getAllSectorPointsBetween(from, to, line, isSpur) {
 const trainPathCache = {};
 
 function getTrainAt(trip, line) {
-    const currentStationCode = Number(trip.currentStationCode);
-    const nextStationCode = Number(trip.nextStationCode);
-    const destinationStationCode = Number(trip.destinationStationCode);
+    const currentStationCode = line === "KTL" ? convertKTLStationOrder(trip.currentStationCode)
+        : Number(trip.currentStationCode);
+    const nextStationCode = line === "KTL" ? convertKTLStationOrder(trip.nextStationCode)
+        : Number(trip.currentStationCode);
+    const destinationStationCode = line === "KTL" ? convertKTLStationOrder(trip.destinationStationCode)
+        : Number(trip.currentStationCode);
 
-    const currLatLng = stationLoc[(line === "EAL" ? ealStationMap : tmlStationMap)[currentStationCode]];
-    const nextLatLng = stationLoc[(line === "EAL" ? ealStationMap : tmlStationMap)[nextStationCode]];
-    const targetDistance = Number(line === "EAL" ? trip.targetDistance : getTMLStationDistance(currentStationCode, nextStationCode, trip.distanceFromCurrentStation));
-    const startDistance = Number(line === "EAL" ? trip.startDistance : trip.distanceFromCurrentStation);
+    const currLatLng = stationLoc[line === "KTL" ? trip.currentStationCode
+        : (line === "EAL" ? ealStationMap : tmlStationMap)[currentStationCode]];
+    const nextLatLng = stationLoc[line === "KTL" ? trip.nextStationCode
+        : (line === "EAL" ? ealStationMap : tmlStationMap)[nextStationCode]];
+
+
+    const targetDistance = Number(line === "EAL" ? trip.targetDistance
+        : line === "TML" ? getTMLStationDistance(currentStationCode, nextStationCode, trip.distanceFromCurrentStation)
+            : getKTLStationDistance(currentStationCode, nextStationCode, trip.jsonContent.distanceFromCurrentStation));
+    const startDistance = Number(line === "EAL" ? trip.startDistance
+        : line === "TML" ? trip.distanceFromCurrentStation
+            : trip.jsonContent.distanceFromCurrentStation);
 
     // FOT->SHT->ADM will show FOT->SHT when arrived SHT
     if (currLatLng && nextLatLng && trip.targetDistance === 0 && isPassengerTrain(trip.td))
@@ -1042,104 +1070,87 @@ async function updateTMLTrainLocations(data) {
 
 
 async function updateKTLTrainLocations(data) {
-    const stationOrder = lines.ktl.stations.toUpperCase().split(" ");
     let i = 0;
-
-    for (const train of (Array.isArray(data) ? data : data?.Items || [])) {
+    for (const train of data) {
         if (i % 5 === 0) await new Promise(r => setTimeout(r, 0));
 
         try {
-            let jsonContent = train.jsonContent || {};
-            if (typeof jsonContent === "string") {
-                try {
-                    jsonContent = JSON.parse(jsonContent);
-                } catch {
-                    jsonContent = {};
-                }
-            }
-
-            const currentStationCode = String(train.currentStationCode ?? jsonContent.currentStationCode ?? jsonContent.curStn ?? "").trim().toUpperCase();
-            const nextStationCode = String(train.nextStationCode ?? jsonContent.nextStationCode ?? jsonContent.nextStn ?? "").trim().toUpperCase();
-            const destinationStationCode = String(train.destinationStationCode ?? jsonContent.destinationStationCode ?? jsonContent.destStn ?? "").trim().toUpperCase();
-            const currentPoint = stationLoc[currentStationCode];
-            const nextPoint = stationLoc[nextStationCode];
-
-            let position = null;
-            if (currentPoint) {
-                position = currentPoint;
-                const distance = Number(jsonContent.distanceFromCurrentStation);
-                if (nextPoint && Number.isFinite(distance)) {
-                    const sectors = getAllSectorPointsBetween(currentPoint, nextPoint, "KTL", false);
-                    if (sectors.length > 1) {
-                        let remainingDistance = Math.max(0, Math.min(distance, spherical.computeLength(sectors)));
-                        for (let j = 0; j < sectors.length - 1; j++) {
-                            const segmentDistance = spherical.computeDistanceBetween(sectors[j], sectors[j + 1]);
-                            if (remainingDistance <= segmentDistance) {
-                                position = segmentDistance === 0
-                                    ? sectors[j]
-                                    : spherical.interpolate(sectors[j], sectors[j + 1], remainingDistance / segmentDistance);
-                                break;
-                            }
-                            remainingDistance -= segmentDistance;
-                        }
-                        if (remainingDistance > 0) position = sectors[sectors.length - 1];
-                    }
-                }
-            }
+            const position = getTrainAt(train, "KTL");
             if (!position) continue;
 
-            const trainId = String(train.trainId || jsonContent.trainId || train.td || jsonContent.trainDistribution || ("KTL-" + currentStationCode + "-" + nextStationCode + "-" + i));
-            const td = train.td || jsonContent.trainDistribution || "";
-            const trainSpeed = train.trainSpeed ?? jsonContent.trainSpeed ?? "-";
-            const currentIndex = stationOrder.indexOf(currentStationCode);
-            const nextIndex = stationOrder.indexOf(nextStationCode);
-            const directionKnown = currentIndex !== -1 && nextIndex !== -1 && currentIndex !== nextIndex;
-            const isUp = directionKnown && nextIndex > currentIndex;
-            const inService = train.isInService ?? jsonContent.isInService;
-            const isNis = inService === false || inService === 0 || inService === "false";
+            const {
+                trainId,
+                trainSpeed,
+                carLoads,
+                currentStationCode: csc,
+                nextStationCode: nsc,
+                destinationStationCode: dsc,
+                updatedTime,
+                trainType
+            } = train;
 
-            let updatedTime = Number(train.updatedTime ?? train.receivedTime ?? jsonContent.updatedTime ?? jsonContent.receivedTime);
-            if (updatedTime > 1e12) updatedTime /= 1000;
-            const isStale = Number.isFinite(updatedTime) && Date.now() / 1000 - updatedTime > 60;
-            const iconState = isNis ? "nis" : (directionKnown && !isStale ? (isUp ? "up" : "dn") : "unknown");
-            const imagePath = "public/c_train_" + iconState + ".svg";
-            const markerKey = "KTL-" + trainId;
+            const isUp = convertKTLStationOrder(csc) > convertKTLStationOrder(dsc);
 
-            const getHtmlContent = () => '<div class="train-info-container">' +
-                '<div class="train-info-title font-bold text-center flex-center">' +
-                'C-Train ' + trainId + ' ' + td + ' ' + (currentStationCode || "Unknown") +
-                ' to ' + (nextStationCode || "Unknown") +
-                (destinationStationCode ? ' (' + destinationStationCode + ')' : '') +
-                ' ' + trainSpeed + 'km/h</div></div>';
+            const getHtmlContent = () => {
+                const currentStationCode = csc;
+                const nextStationCode = nsc;
+                const destinationStationCode = dsc;
 
-            if (trainMarkers[markerKey]) {
-                const marker = trainMarkers[markerKey];
-                marker.position = position;
-                marker.map = currentVisibility.trains.KTL ? map : null;
+                return `<div class="train-info-container">
+                    <div class="train-info-title font-bold text-center flex-center">
+                        ${trainId} ${currentStationCode} to ${nextStationCode} (${destinationStationCode}) ${trainSpeed}km/h
+                    </div><div class="train-info-cars-wrapper flex-center">
+                        <div class="train-info-direction">&#x25C0;</div>
+                        ${(!isUp ? carLoads : [...carLoads].reverse()).map(car => {
+                    const bg = car.passengerLoad < 110 ? '#4CAF50' : car.passengerLoad < 250 ? '#CDDC39' : '#F44336';
+                    return `<div class="train-info-car flex-center text-white" style="background-color: ${bg};">${car.passengerLoad ?? '-'}</div>`;
+                }).join('')}
+                    </div></div>`;
+            };
 
-                const imgElement = marker.content.querySelector("img");
-                if (!imgElement.src.includes(imagePath)) imgElement.src = imagePath;
-                if (openedWindow?.associatedMarker === marker) openedWindow.setContent(getHtmlContent());
+            const isNis = csc === 0 || Date.now() / 1000 - updatedTime > 60;
+            const prefix = trainType === "C-train" ? "c_train" : trainType === "Q-train" ? "q_train" : "m_train";
+            if (train.jsonContent.distanceFromCurrentStation == null) continue;
+
+            if (trainMarkers[trainId]) {
+                // Update existing marker position
+                trainMarkers[trainId].position = position;
+                trainMarkers[trainId].map = currentVisibility.trains.KTL ? map : null;
+
+                const imgElement = trainMarkers[trainId].content.querySelector('img');
+                const newSrc = `public/${prefix}_${isNis ? 'unknown' : (isUp ? 'dn' : 'up')}.png`;
+
+                if (!imgElement.src.includes(newSrc)) imgElement.src = newSrc;
+                if (isNis && csc === 0) imgElement.classList.add('opacity-50');
+                else imgElement.classList.remove('opacity-50');
+
+                // If the info window for this marker is open, update its content
+                if (openedWindow?.associatedMarker === trainMarkers[trainId]) {
+                    openedWindow.setContent(getHtmlContent());
+                }
             } else {
                 const element = document.createElement("div");
                 element.className = "tml-train-marker-wrapper";
-                element.innerHTML = '<img src="' + imagePath + '" class="marker-icon train-marker-icon" alt="KTL C-Train">';
+                element.innerHTML = `<img src="public/${prefix}_${isNis ? 'unknown' : (isUp ? 'dn' : 'up')}.png" class="marker-icon train-marker-icon ${isNis && csc === 0 ? 'opacity-50' : ''}">`;
 
                 const trainMarker = new AdvancedMarkerElement({
                     position,
-                    map: currentVisibility.trains.KTL ? map : null,
+                    map: currentVisibility.trains.TML ? map : null,
                     content: element,
                     gmpClickable: true,
-                    zIndex: 60 + i
+                    zIndex: 36 + i
                 });
+
                 trainMarker.customLineType = "KTL";
 
+                // Create the InfoWindow
                 const infoWin = new google.maps.InfoWindow({
                     maxWidth: 1000,
                     pixelOffset: new google.maps.Size(0, 50)
                 });
 
-                trainMarker.addListener("gmp-click", () => {
+                // Attach a click event listener using native DOM methods
+                trainMarker.addListener('gmp-click', () => {
                     if (openedWindow) openedWindow.close();
 
                     infoWin.setContent(getHtmlContent());
@@ -1154,12 +1165,12 @@ async function updateKTLTrainLocations(data) {
                     trainMarker.zIndex = 0;
                 });
 
+                // Store the marker
                 allMarkers.push(trainMarker);
-                trainMarkers[markerKey] = trainMarker;
+                trainMarkers[trainId] = trainMarker;
+                i++;
             }
-            i++;
         } catch (e) {
-            console.error("KTL train location update error:", e);
         }
     }
 }
