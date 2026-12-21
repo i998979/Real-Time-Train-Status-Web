@@ -684,15 +684,15 @@ function convertTMLStationOrder(code) {
         41: 19, 42: 20, 43: 21, 44: 22, 45: 23, 46: 24, 47: 25, 48: 26, 49: 27, 50: 18,
         61: 15, 62: 14, 63: 13, 64: 12, 65: 11, 66: 10
     };
-    return stationMap[code] ?? 0;
+    return stationMap[code] ?? -1;
 }
 
 function convertKTLStationOrder(code) {
     const stationMap = {
-        WHA: 1, HOM: 2, YMT: 3, MOK: 4, PRE: 5, SKM: 6, KOT: 7, LOF: 8, WTS: 9, DIH: 10,
-        CHH: 11, KOB: 12, NTK: 13, KWT: 14, LAT: 15, YAT: 16, TIK: 17
+        WHA: 0, HOM: 1, YMT: 2, MOK: 3, PRE: 4, SKM: 5, KOT: 6, LOF: 7, WTS: 8, DIH: 9,
+        CHH: 10, KOB: 11, NTK: 12, KWT: 13, LAT: 14, YAT: 15, TIK: 16
     };
-    return stationMap[code] ?? 0;
+    return stationMap[code] ?? -1;
 }
 
 function getTMLStationDistance(curr, next, distanceFromCurrentStation) {
