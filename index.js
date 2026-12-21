@@ -25,7 +25,6 @@ const defaultVisibility = {
 };
 const savedVisibility = localStorage.getItem('map_visibility');
 let currentVisibility = savedVisibility ? JSON.parse(savedVisibility) : JSON.parse(JSON.stringify(defaultVisibility));
-if (currentVisibility.trains.KTL === undefined) currentVisibility.trains.KTL = true;
 
 let apiUrl;
 
@@ -704,11 +703,13 @@ function getTMLStationDistance(curr, next, distanceFromCurrentStation) {
     const currIndex = stationList.findIndex(s => s.toUpperCase() === tmlStationMap[curr]);
     const nextIndex = stationList.findIndex(s => s.toUpperCase() === tmlStationMap[next]);
 
+    console.log(tmlStationMap[curr] + " " + tmlStationMap[next] + " " + isUp + " " + (isUp ? upDist[currIndex] : dnDist[currIndex]));
+
     return (currIndex === -1 || nextIndex === -1) ? 0 : Math.max((isUp ? upDist[currIndex] : dnDist[currIndex]) - distanceFromCurrentStation, 0);
 }
 
 function getKTLStationDistance(curr, next, distanceFromCurrentStation) {
-    const upDist = [2087, 1089, 930, 867, 1143, 1443, 949, 809, 938, 990, 1266, 797, 585, 766, 804, 830];
+    const upDist = [830, 804, 766, 585, 797, 1266, 990, 938, 809, 949, 1443, 1143, 867, 930, 1089, 2087];
     const dnDist = [0, ...upDist];
     const isUp = curr < next;
     lines.ktl.stations.toUpperCase().split(" ");
@@ -980,7 +981,7 @@ async function updateTMLTrainLocations(data) {
                 train_type
             } = train;
 
-            const isUp = convertTMLStationOrder(csc) > convertTMLStationOrder(dsc);
+            const isUp = convertTMLStationOrder(csc) < convertTMLStationOrder(dsc);
 
             const getHtmlContent = () => {
                 const currentStationCode = tmlStationMap[csc] || nsc;
@@ -992,7 +993,7 @@ async function updateTMLTrainLocations(data) {
                         ${trainId} ${currentStationCode} to ${nextStationCode} (${destinationStationCode}) ${trainSpeed}km/h
                     </div><div class="train-info-cars-wrapper flex-center">
                         <div class="train-info-direction">&#x25C0;</div>
-                        ${(!isUp ? listCars : [...listCars].reverse()).map(car => {
+                        ${(isUp ? listCars : [...listCars].reverse()).map(car => {
                     const bg = car.passengerCount < 110 ? '#4CAF50' : car.passengerCount < 250 ? '#CDDC39' : '#F44336';
                     return `<div class="train-info-car flex-center text-white" style="background-color: ${bg};">${car.passengerCount ?? '-'}</div>`;
                 }).join('')}
@@ -1008,7 +1009,7 @@ async function updateTMLTrainLocations(data) {
                 trainMarkers[trainId].map = currentVisibility.trains.TML ? map : null;
 
                 const imgElement = trainMarkers[trainId].content.querySelector('img');
-                const newSrc = `public/${prefix}_${isNis ? 'unknown' : (isUp ? 'dn' : 'up')}.png`;
+                const newSrc = `public/${prefix}_${isNis ? 'unknown' : (isUp ? 'up' : 'dn')}.png`;
 
                 if (!imgElement.src.includes(newSrc)) imgElement.src = newSrc;
                 if (isNis && csc === 0) imgElement.classList.add('opacity-50');
@@ -1021,7 +1022,7 @@ async function updateTMLTrainLocations(data) {
             } else {
                 const element = document.createElement("div");
                 element.className = "tml-train-marker-wrapper";
-                element.innerHTML = `<img src="public/${prefix}_${isNis ? 'unknown' : (isUp ? 'dn' : 'up')}.png" class="marker-icon train-marker-icon ${isNis && csc === 0 ? 'opacity-50' : ''}">`;
+                element.innerHTML = `<img src="public/${prefix}_${isNis ? 'unknown' : (isUp ? 'up' : 'dn')}.png" class="marker-icon train-marker-icon ${isNis && csc === 0 ? 'opacity-50' : ''}">`;
 
                 const trainMarker = new AdvancedMarkerElement({
                     position,
@@ -1086,7 +1087,7 @@ async function updateKTLTrainLocations(data) {
                 trainType
             } = train;
 
-            const isUp = convertKTLStationOrder(csc) > convertKTLStationOrder(dsc);
+            const isUp = convertKTLStationOrder(csc) < convertKTLStationOrder(dsc);
 
             const getHtmlContent = () => {
                 const currentStationCode = csc;
@@ -1098,7 +1099,7 @@ async function updateKTLTrainLocations(data) {
                         ${trainId} ${currentStationCode} to ${nextStationCode} (${destinationStationCode}) ${trainSpeed}km/h
                     </div><div class="train-info-cars-wrapper flex-center">
                         <div class="train-info-direction">&#x25C0;</div>
-                        ${(!isUp ? carLoads : [...carLoads].reverse()).map(car => {
+                        ${(isUp ? carLoads : [...carLoads].reverse()).map(car => {
                     const bg = car.passengerLoad < 110 ? '#4CAF50' : car.passengerLoad < 250 ? '#CDDC39' : '#F44336';
                     return `<div class="train-info-car flex-center text-white" style="background-color: ${bg};">${car.passengerLoad ?? '-'}</div>`;
                 }).join('')}
@@ -1115,7 +1116,7 @@ async function updateKTLTrainLocations(data) {
                 trainMarkers[trainId].map = currentVisibility.trains.KTL ? map : null;
 
                 const imgElement = trainMarkers[trainId].content.querySelector('img');
-                const newSrc = `public/${prefix}_${isNis ? 'unknown' : (isUp ? 'dn' : 'up')}.png`;
+                const newSrc = `public/${prefix}_${isNis ? 'unknown' : (isUp ? 'up' : 'dn')}.png`;
 
                 if (!imgElement.src.includes(newSrc)) imgElement.src = newSrc;
                 if (isNis && csc === 0) imgElement.classList.add('opacity-50');
@@ -1128,7 +1129,7 @@ async function updateKTLTrainLocations(data) {
             } else {
                 const element = document.createElement("div");
                 element.className = "tml-train-marker-wrapper";
-                element.innerHTML = `<img src="public/${prefix}_${isNis ? 'unknown' : (isUp ? 'dn' : 'up')}.png" class="marker-icon train-marker-icon ${isNis && csc === 0 ? 'opacity-50' : ''}">`;
+                element.innerHTML = `<img src="public/${prefix}_${isNis ? 'unknown' : (isUp ? 'up' : 'dn')}.png" class="marker-icon train-marker-icon ${isNis && csc === 0 ? 'opacity-50' : ''}">`;
 
                 const trainMarker = new AdvancedMarkerElement({
                     position,
