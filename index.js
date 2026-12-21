@@ -703,8 +703,6 @@ function getTMLStationDistance(curr, next, distanceFromCurrentStation) {
     const currIndex = stationList.findIndex(s => s.toUpperCase() === tmlStationMap[curr]);
     const nextIndex = stationList.findIndex(s => s.toUpperCase() === tmlStationMap[next]);
 
-    console.log(tmlStationMap[curr] + " " + tmlStationMap[next] + " " + isUp + " " + (isUp ? upDist[currIndex] : dnDist[currIndex]));
-
     return (currIndex === -1 || nextIndex === -1) ? 0 : Math.max((isUp ? upDist[currIndex] : dnDist[currIndex]) - distanceFromCurrentStation, 0);
 }
 
