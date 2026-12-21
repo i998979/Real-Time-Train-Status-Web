@@ -21,10 +21,11 @@ const defaultVisibility = {
         eal: true, tml: true, ktl: true, ael: true, drl: true,
         isl: true, tcl: true, tkl: true, twl: true, sil: true
     },
-    trains: {EAL: true, TML: true}
+    trains: {EAL: true, TML: true, KTL: true}
 };
 const savedVisibility = localStorage.getItem('map_visibility');
 let currentVisibility = savedVisibility ? JSON.parse(savedVisibility) : JSON.parse(JSON.stringify(defaultVisibility));
+if (currentVisibility.trains.KTL === undefined) currentVisibility.trains.KTL = true;
 
 let apiUrl;
 
@@ -281,7 +282,8 @@ async function fetchTrainData() {
         // Update train locations
         await Promise.all([
             updateEALTrainLocations(ealData),
-            updateTMLTrainLocations(tmlData)
+            updateTMLTrainLocations(tmlData),
+            updateKTLTrainLocations(ktlData)
         ]);
     } catch (e) {
         if (e.name !== "AbortError")
@@ -704,7 +706,7 @@ function isPassengerTrain(td) {
 
 function getClosestSector(latLng, line, isSpur) {
     // Retrieve all sector points
-    let sectorPoints = line === "EAL" ? (isSpur ? eal_lmc : eal_low).concat(eal_main) : tml_main;
+    let sectorPoints = line === "EAL" ? (isSpur ? eal_lmc : eal_low).concat(eal_main) : line === "KTL" ? ktl_main : tml_main;
 
     // Closest sector
     let closestSector = [];
@@ -730,7 +732,7 @@ function getClosestSector(latLng, line, isSpur) {
 }
 
 function getAllSectorPointsBetween(from, to, line, isSpur) {
-    let sectorPoints = line === "EAL" ? (isSpur ? eal_lmc : eal_low).concat(eal_main) : tml_main;
+    let sectorPoints = line === "EAL" ? (isSpur ? eal_lmc : eal_low).concat(eal_main) : line === "KTL" ? ktl_main : tml_main;
     let fromSector = getClosestSector(from, line, isSpur);
     let toSector = getClosestSector(to, line, isSpur);
 
@@ -1034,6 +1036,130 @@ async function updateTMLTrainLocations(data) {
                 i++;
             }
         } catch (e) {
+        }
+    }
+}
+
+
+async function updateKTLTrainLocations(data) {
+    const stationOrder = lines.ktl.stations.toUpperCase().split(" ");
+    let i = 0;
+
+    for (const train of (Array.isArray(data) ? data : data?.Items || [])) {
+        if (i % 5 === 0) await new Promise(r => setTimeout(r, 0));
+
+        try {
+            let jsonContent = train.jsonContent || {};
+            if (typeof jsonContent === "string") {
+                try {
+                    jsonContent = JSON.parse(jsonContent);
+                } catch {
+                    jsonContent = {};
+                }
+            }
+
+            const currentStationCode = String(train.currentStationCode ?? jsonContent.currentStationCode ?? jsonContent.curStn ?? "").trim().toUpperCase();
+            const nextStationCode = String(train.nextStationCode ?? jsonContent.nextStationCode ?? jsonContent.nextStn ?? "").trim().toUpperCase();
+            const destinationStationCode = String(train.destinationStationCode ?? jsonContent.destinationStationCode ?? jsonContent.destStn ?? "").trim().toUpperCase();
+            const currentPoint = stationLoc[currentStationCode];
+            const nextPoint = stationLoc[nextStationCode];
+
+            let position = null;
+            if (currentPoint) {
+                position = currentPoint;
+                const distance = Number(jsonContent.distanceFromCurrentStation);
+                if (nextPoint && Number.isFinite(distance)) {
+                    const sectors = getAllSectorPointsBetween(currentPoint, nextPoint, "KTL", false);
+                    if (sectors.length > 1) {
+                        let remainingDistance = Math.max(0, Math.min(distance, spherical.computeLength(sectors)));
+                        for (let j = 0; j < sectors.length - 1; j++) {
+                            const segmentDistance = spherical.computeDistanceBetween(sectors[j], sectors[j + 1]);
+                            if (remainingDistance <= segmentDistance) {
+                                position = segmentDistance === 0
+                                    ? sectors[j]
+                                    : spherical.interpolate(sectors[j], sectors[j + 1], remainingDistance / segmentDistance);
+                                break;
+                            }
+                            remainingDistance -= segmentDistance;
+                        }
+                        if (remainingDistance > 0) position = sectors[sectors.length - 1];
+                    }
+                }
+            }
+            if (!position) continue;
+
+            const trainId = String(train.trainId || jsonContent.trainId || train.td || jsonContent.trainDistribution || ("KTL-" + currentStationCode + "-" + nextStationCode + "-" + i));
+            const td = train.td || jsonContent.trainDistribution || "";
+            const trainSpeed = train.trainSpeed ?? jsonContent.trainSpeed ?? "-";
+            const currentIndex = stationOrder.indexOf(currentStationCode);
+            const nextIndex = stationOrder.indexOf(nextStationCode);
+            const directionKnown = currentIndex !== -1 && nextIndex !== -1 && currentIndex !== nextIndex;
+            const isUp = directionKnown && nextIndex > currentIndex;
+            const inService = train.isInService ?? jsonContent.isInService;
+            const isNis = inService === false || inService === 0 || inService === "false";
+
+            let updatedTime = Number(train.updatedTime ?? train.receivedTime ?? jsonContent.updatedTime ?? jsonContent.receivedTime);
+            if (updatedTime > 1e12) updatedTime /= 1000;
+            const isStale = Number.isFinite(updatedTime) && Date.now() / 1000 - updatedTime > 60;
+            const iconState = isNis ? "nis" : (directionKnown && !isStale ? (isUp ? "up" : "dn") : "unknown");
+            const imagePath = "public/c_train_" + iconState + ".svg";
+            const markerKey = "KTL-" + trainId;
+
+            const getHtmlContent = () => '<div class="train-info-container">' +
+                '<div class="train-info-title font-bold text-center flex-center">' +
+                'C-Train ' + trainId + ' ' + td + ' ' + (currentStationCode || "Unknown") +
+                ' to ' + (nextStationCode || "Unknown") +
+                (destinationStationCode ? ' (' + destinationStationCode + ')' : '') +
+                ' ' + trainSpeed + 'km/h</div></div>';
+
+            if (trainMarkers[markerKey]) {
+                const marker = trainMarkers[markerKey];
+                marker.position = position;
+                marker.map = currentVisibility.trains.KTL ? map : null;
+
+                const imgElement = marker.content.querySelector("img");
+                if (!imgElement.src.includes(imagePath)) imgElement.src = imagePath;
+                if (openedWindow?.associatedMarker === marker) openedWindow.setContent(getHtmlContent());
+            } else {
+                const element = document.createElement("div");
+                element.className = "tml-train-marker-wrapper";
+                element.innerHTML = '<img src="' + imagePath + '" class="marker-icon train-marker-icon" alt="KTL C-Train">';
+
+                const trainMarker = new AdvancedMarkerElement({
+                    position,
+                    map: currentVisibility.trains.KTL ? map : null,
+                    content: element,
+                    gmpClickable: true,
+                    zIndex: 60 + i
+                });
+                trainMarker.customLineType = "KTL";
+
+                const infoWin = new google.maps.InfoWindow({
+                    maxWidth: 1000,
+                    pixelOffset: new google.maps.Size(0, 50)
+                });
+
+                trainMarker.addListener("gmp-click", () => {
+                    if (openedWindow) openedWindow.close();
+
+                    infoWin.setContent(getHtmlContent());
+                    infoWin.open(map, trainMarker);
+                    infoWin.associatedMarker = trainMarker;
+                    openedWindow = infoWin;
+
+                    allMarkers.forEach(m => {
+                        if (m.zIndex <= trainMarker.zIndex) m.zIndex++;
+                        if (m.zIndex === 0) m.zIndex = trainMarker.zIndex;
+                    });
+                    trainMarker.zIndex = 0;
+                });
+
+                allMarkers.push(trainMarker);
+                trainMarkers[markerKey] = trainMarker;
+            }
+            i++;
+        } catch (e) {
+            console.error("KTL train location update error:", e);
         }
     }
 }
