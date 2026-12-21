@@ -710,7 +710,7 @@ function getTMLStationDistance(curr, next, distanceFromCurrentStation) {
 function getKTLStationDistance(curr, next, distanceFromCurrentStation) {
     const upDist = [2087, 1089, 930, 867, 1143, 1443, 949, 809, 938, 990, 1266, 797, 585, 766, 804, 830];
     const dnDist = [0, ...upDist];
-    const isUp = convertKTLStationOrder(curr) < convertKTLStationOrder(next);
+    const isUp = curr < next;
     lines.ktl.stations.toUpperCase().split(" ");
     return (curr === -1 || next === -1) ? 0 : Math.max((isUp ? upDist[curr] : dnDist[curr]) - distanceFromCurrentStation, 0);
 }
@@ -782,9 +782,9 @@ function getTrainAt(trip, line) {
     const currentStationCode = line === "KTL" ? convertKTLStationOrder(trip.currentStationCode)
         : Number(trip.currentStationCode);
     const nextStationCode = line === "KTL" ? convertKTLStationOrder(trip.nextStationCode)
-        : Number(trip.currentStationCode);
+        : Number(trip.nextStationCode);
     const destinationStationCode = line === "KTL" ? convertKTLStationOrder(trip.destinationStationCode)
-        : Number(trip.currentStationCode);
+        : Number(trip.destinationStationCode);
 
     const currLatLng = stationLoc[line === "KTL" ? trip.currentStationCode
         : (line === "EAL" ? ealStationMap : tmlStationMap)[currentStationCode]];
