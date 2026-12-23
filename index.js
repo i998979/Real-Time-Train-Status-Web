@@ -399,7 +399,7 @@ async function updateStationData(station, data, type, lineData = {}) {
 
                     let train0 = "-";
                     if (upCarNum || dnCarNum) {
-                        if (line === "EAL" || line === "NSL")
+                        if (line === "EAL" || line === "NSL" || line === "DRL")
                             train0 = [dnCarNum, upCarNum].join("-");
                         else
                             train0 = [upCarNum, dnCarNum].join("-");
@@ -1063,7 +1063,6 @@ async function updateTMLTrainLocations(data) {
         }
     }
 }
-
 
 async function updateKTLTrainLocations(data) {
     let i = 0;
