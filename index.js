@@ -363,7 +363,7 @@ async function fetchHKOData() {
 
             const iconEntries = rData.icon.map(n => ({
                 icon: `${n}.png`,
-                updateTime: rData.iconUpdateTime,
+                updateTime: rData.updateTime,
                 priority: 0
             }));
 
