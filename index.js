@@ -363,7 +363,8 @@ async function fetchHKOData() {
 
             const iconEntries = rData.icon.map(n => ({
                 icon: `${n}.png`,
-                updateTime: rData.iconUpdateTime
+                updateTime: rData.iconUpdateTime,
+                priority: 0
             }));
 
             const tempEntry = rData.temperature.data.find(e => e.place === "Hong Kong Observatory");
@@ -374,13 +375,15 @@ async function fetchHKOData() {
                 if (warning.actionCode?.toUpperCase() !== "CANCEL") {
                     iconEntries.push({
                         icon: `${warning.code.toUpperCase()}.png`,
-                        updateTime: warning.updateTime
+                        updateTime: warning.updateTime,
+                        priority: 1
                     });
                 }
             }
 
             iconEntries.sort((a, b) =>
-                String(b.updateTime || "").localeCompare(String(a.updateTime || ""))
+                a.priority - b.priority ||
+                String(a.updateTime || "").localeCompare(String(b.updateTime || ""))
             );
             weatherIcons = iconEntries.map(entry => entry.icon);
         }
