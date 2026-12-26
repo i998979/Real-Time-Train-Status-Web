@@ -380,7 +380,7 @@ async function fetchHKOData() {
             }
 
             iconEntries.sort((a, b) =>
-                (Date.parse(b.updateTime) || 0) - (Date.parse(a.updateTime) || 0)
+                String(b.updateTime || "").localeCompare(String(a.updateTime || ""))
             );
             weatherIcons = iconEntries.map(entry => entry.icon);
         }
