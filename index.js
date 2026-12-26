@@ -361,15 +361,30 @@ async function fetchHKOData() {
             const rData = await rhrreadResp.json();
             const wData = await warnsumResp.json();
 
-            weatherIcons = rData.icon.map(n => `${n}.png`);
+            const iconEntries = rData.icon.map(n => ({
+                icon: `${n}.png`,
+                updateTime: rData.updateTime
+            }));
+
             const tempEntry = rData.temperature.data.find(e => e.place === "Hong Kong Observatory");
             temperature = tempEntry ? tempEntry.value : null;
 
             for (const key in wData) {
-                if (wData[key].actionCode?.toUpperCase() !== "CANCEL") {
-                    weatherIcons.push(`${wData[key].code}.png`);
+                const warning = wData[key];
+                if (warning.actionCode?.toUpperCase() !== "CANCEL") {
+                    iconEntries.push({
+                        icon: `${warning.code.toLowerCase()}.png`,
+                        updateTime: warning.updateTime
+                    });
                 }
             }
+
+            iconEntries.sort((a, b) => {
+                const aTime = Date.parse(a.updateTime || "") || 0;
+                const bTime = Date.parse(b.updateTime || "") || 0;
+                return bTime - aTime;
+            });
+            weatherIcons = iconEntries.map(entry => entry.icon);
         }
     } catch (e) {
         if (e.name !== "AbortError") console.error("Error fetching HKO:", e);
